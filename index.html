@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tide &amp; Weather Card Maker — Kāneʻohe Bay / Kualoa</title>
+<meta name="description" content="Make a shareable tide and weather card for Kāneʻohe Bay and Kualoa. Live Open-Meteo weather and NOAA Mokuoloe tides, with manual editing and PNG export.">
+<meta name="theme-color" content="#050911">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23050911'/%3E%3Cpath d='M5 62 Q25 42 45 62 T85 62' stroke='%2300f0ff' stroke-width='9' fill='none'/%3E%3Ccircle cx='72' cy='28' r='13' fill='%23ffaa00'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#050911;--panel:#0a1424;--panel2:#0d1a30;--cyan:#00f0ff;--orange:#ffaa00;--text:#e8f6ff;--muted:#8fb3c7;--line:rgba(0,240,255,.28);--bad:#ff7a59}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:radial-gradient(900px 500px at 85% -10%,rgba(0,240,255,.14),transparent 60%),radial-gradient(700px 420px at -10% 110%,rgba(255,170,0,.10),transparent 60%),var(--bg);color:var(--text);font-family:Rajdhani,system-ui,sans-serif;min-height:100vh}
+header{padding:10px 14px 6px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;max-width:1180px;margin:auto}
+h1{font-family:Orbitron,system-ui,sans-serif;font-size:clamp(17px,4.6vw,26px);letter-spacing:.06em;margin:0}
+h1 .c{color:var(--cyan)} h1 .o{color:var(--orange)}
+.sub{color:var(--muted);font-weight:600;font-size:14px}
+main{max-width:1180px;margin:auto;padding:6px 12px 28px;display:grid;gap:14px}
+@media(min-width:900px){main{grid-template-columns:minmax(340px,520px) 1fr;align-items:start}.cardwrap{position:sticky;top:10px}}
+.cardwrap{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 0 24px rgba(0,240,255,.10)}
+canvas#card{width:100%;height:auto;display:block;border-radius:8px;background:#050911}
+.actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+button{font-family:Orbitron,system-ui,sans-serif;font-size:13px;letter-spacing:.04em;padding:12px 6px;border-radius:9px;border:1px solid var(--cyan);background:rgba(0,240,255,.10);color:var(--cyan);cursor:pointer;min-height:46px}
+button.primary{background:var(--orange);border-color:var(--orange);color:#1a1000}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.55}
+#status{margin-top:9px;font-size:15px;font-weight:600;color:var(--muted);line-height:1.35}
+#status b{color:var(--cyan)} #status .warn{color:var(--orange)} #status .err{color:var(--bad)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.panel h2{font-family:Orbitron,system-ui,sans-serif;font-size:14px;letter-spacing:.08em;color:var(--cyan);margin:2px 0 10px}
+.panel h2:not(:first-child){margin-top:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.grid .wide{grid-column:1/-1}
+label{display:block;font-size:13px;font-weight:700;letter-spacing:.05em;color:var(--muted);text-transform:uppercase}
+input,select{width:100%;margin-top:3px;background:var(--panel2);border:1px solid rgba(143,179,199,.35);border-radius:8px;color:var(--text);font:600 17px Rajdhani,system-ui,sans-serif;padding:9px 10px;min-height:44px;color-scheme:dark}
+input:focus,select:focus{outline:2px solid var(--cyan);outline-offset:1px}
+.tiderow{display:grid;grid-template-columns:94px 1fr 1fr;gap:8px;margin-bottom:8px}
+.tiderow select{padding:9px 4px}
+.hint{color:var(--muted);font-size:14px;font-weight:600;line-height:1.4;margin:8px 0 0}
+.hint a{color:var(--cyan)}
+footer{max-width:1180px;margin:auto;padding:0 14px 22px;color:var(--muted);font-weight:600;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="c">TIDE</span> + <span class="o">WEATHER</span> CARD</h1>
+  <span class="sub">Kāneʻohe Bay · Kualoa · SiOV</span>
+</header>
+<main>
+  <section class="cardwrap" aria-label="Card preview">
+    <canvas id="card" width="1080" height="1350" aria-label="Preview of the shareable tide and weather card"></canvas>
+    <div class="actions">
+      <button id="fetchBtn" type="button">⟳ FETCH LIVE</button>
+      <button id="pngBtn" class="primary" type="button">⬇ PNG</button>
+      <button id="shareBtn" type="button">SHARE</button>
+    </div>
+    <div id="status" role="status" aria-live="polite">Manual starter values shown — fetching live data…</div>
+  </section>
+
+  <section class="panel" aria-label="Edit card fields">
+    <h2>◈ DAY &amp; PLACE</h2>
+    <div class="grid">
+      <label>Date<input id="date" type="date"></label>
+      <label>Source badge<input id="source" type="text" value="MANUAL STARTER" maxlength="28"></label>
+      <label class="wide">Location<input id="location" type="text" value="KĀNEʻOHE BAY · KUALOA" maxlength="42"></label>
+      <label class="wide">Note on card<input id="note" type="text" value="" placeholder="e.g. Secret Island run — check the wind" maxlength="64"></label>
+    </div>
+
+    <h2>◈ WEATHER</h2>
+    <div class="grid">
+      <label>Temp °F<input id="temp" type="number" inputmode="decimal" value="82"></label>
+      <label>Feels like °F<input id="feels" type="number" inputmode="decimal" value="84"></label>
+      <label class="wide">Conditions<input id="condition" type="text" value="Partly cloudy" list="conds" maxlength="34"></label>
+      <datalist id="conds">
+        <option value="Clear sky"></option><option value="Mostly clear"></option>
+        <option value="Partly cloudy"></option><option value="Overcast"></option>
+        <option value="Light drizzle"></option><option value="Light rain"></option>
+        <option value="Rain"></option><option value="Heavy rain"></option>
+        <option value="Rain showers"></option><option value="Thunderstorm"></option>
+      </datalist>
+      <label>High °F<input id="hi" type="number" inputmode="decimal" value="84"></label>
+      <label>Low °F<input id="lo" type="number" inputmode="decimal" value="73"></label>
+      <label>Wind mph<input id="wind" type="number" inputmode="decimal" value="12"></label>
+      <label>Wind from<input id="windDir" type="text" value="NE" maxlength="14" placeholder="NE or 45°"></label>
+      <label>Gusts mph<input id="gust" type="number" inputmode="decimal" value="20"></label>
+      <label>Humidity %<input id="humidity" type="number" inputmode="numeric" value="68"></label>
+      <label>Rain chance %<input id="rain" type="number" inputmode="numeric" value="30"></label>
+      <label>Sunrise<input id="sunrise" type="time" value="06:45"></label>
+      <label>Sunset<input id="sunset" type="time" value="18:45"></label>
+    </div>
+
+    <h2>◈ TIDES — NOAA MOKUOLOE 1612480 (FT, MLLW)</h2>
+    <div id="tides"></div>
+    <p class="hint">Live weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> at Kualoa (21.52, −157.837).
+    Live tides: <a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=1612480" target="_blank" rel="noopener">NOAA CO-OPS station 1612480 Mokuoloe</a>, Kāneʻohe Bay.
+    If a feed is down or you are offline, the card keeps whatever is in these fields — edit anything, then export.
+    Predictions only; not for navigation.</p>
+  </section>
+</main>
+<footer>SiOV field card · 1080 × 1350 PNG · everything runs on this device, no account, no tracking.</footer>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const LAT=21.52,LON=-157.837,STATION="1612480";
+const FIELDS=["date","source","location","note","temp","feels","condition","hi","lo","wind","windDir","gust","humidity","rain","sunrise","sunset"];
+let edited=false;
+
+/* ---- tide rows (5 slots; a day usually has 3–5 hilo events) ---- */
+const tideDefaults=[["H","06:10","2.1"],["L","12:20","0.4"],["H","18:35","1.9"],["L","",""],["H","",""]];
+$("tides").innerHTML=tideDefaults.map((t,i)=>
+ `<div class="tiderow">
+    <label>Tide ${i+1}<select id="tt${i}" aria-label="Tide ${i+1} type">
+      <option value="H"${t[0]==="H"?" selected":""}>HIGH</option>
+      <option value="L"${t[0]==="L"?" selected":""}>LOW</option></select></label>
+    <label>Time<input id="tm${i}" type="time" value="${t[1]}" aria-label="Tide ${i+1} time"></label>
+    <label>Height ft<input id="th${i}" type="number" step="0.1" inputmode="decimal" value="${t[2]}" aria-label="Tide ${i+1} height in feet"></label>
+  </div>`).join("");
+
+function todayHST(){
+  return new Intl.DateTimeFormat("en-CA",{timeZone:"Pacific/Honolulu",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+}
+$("date").value=todayHST();
+
+function val(id){return $(id).value.trim();}
+function num(id){const n=parseFloat(val(id));return Number.isFinite(n)?n:null;}
+function fmt(n,suffix){return n===null?"—":(Math.round(n*10)/10).toString().replace(/\.0$/,"")+suffix;}
+function fmtTime(t){ /* "18:35" -> "6:35 PM" */
+  if(!t)return"—";const[a,b]=t.split(":").map(Number);
+  if(!Number.isFinite(a))return t;
+  const ap=a>=12?"PM":"AM",h=a%12===0?12:a%12;
+  return h+":"+String(b||0).padStart(2,"0")+" "+ap;
+}
+function dateLabel(d){
+  if(!d)return"—";
+  const dt=new Date(d+"T12:00:00Z");
+  if(isNaN(dt))return d;
+  return new Intl.DateTimeFormat("en-US",{timeZone:"UTC",weekday:"long",month:"long",day:"numeric",year:"numeric"}).format(dt).toUpperCase();
+}
+function compass(deg){
+  const pts=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+  return pts[Math.round(((deg%360)+360)%360/22.5)%16];
+}
+function windDeg(){
+  const s=val("windDir").toUpperCase(),m=s.match(/(\d+(?:\.\d+)?)\s*°?/);
+  const pts={N:0,NNE:22.5,NE:45,ENE:67.5,E:90,ESE:112.5,SE:135,SSE:157.5,S:180,SSW:202.5,SW:225,WSW:247.5,W:270,WNW:292.5,NW:315,NNW:337.5};
+  const word=s.replace(/[^A-Z]/g,"");
+  if(word in pts && !/^\d/.test(s))return pts[word];
+  if(m)return parseFloat(m[1]);
+  return word in pts?pts[word]:null;
+}
+function tides(){
+  const out=[];
+  for(let i=0;i<5;i++){
+    const t=val("tm"+i),h=num("th"+i);
+    if(t&&h!==null)out.push({type:$("tt"+i).value,time:t,height:h,
+      mins:(+t.slice(0,2))*60+(+t.slice(3,5))});
+  }
+  return out.sort((a,b)=>a.mins-b.mins);
+}
+
+/* ================= canvas card ================= */
+const cv=$("card"),ctx=cv.getContext("2d");
+const W=1080,H=1350,CYAN="#00f0ff",ORANGE="#ffaa00",INK="#e8f6ff",MUT="#8fb3c7";
+function font(weight,size,family){return weight+" "+size+"px "+(family||"Rajdhani,system-ui,sans-serif");}
+function fit(text,weight,size,maxW,family){
+  let s=size;ctx.font=font(weight,s,family);
+  while(ctx.measureText(text).width>maxW&&s>18){s-=2;ctx.font=font(weight,s,family);}
+  return s;
+}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
+function drawIcon(cond,cx,cy){
+  const c=cond.toLowerCase(),rain=/rain|drizzle|shower|thunder/.test(c),
+        cloud=/cloud|overcast|rain|drizzle|shower|thunder|fog/.test(c),
+        sun=!cloud||/partly|mostly|clear/.test(c);
+  ctx.save();ctx.lineWidth=10;ctx.lineCap="round";
+  if(sun&&!/overcast/.test(c)){
+    const sx=cx-(cloud?46:0),sy=cy-(cloud?42:0);
+    ctx.strokeStyle=ORANGE;ctx.fillStyle="rgba(255,170,0,.20)";
+    ctx.beginPath();ctx.arc(sx,sy,52,0,7);ctx.fill();ctx.stroke();
+    for(let i=0;i<8;i++){const a=i*Math.PI/4;
+      ctx.beginPath();
+      ctx.moveTo(sx+Math.cos(a)*68,sy+Math.sin(a)*68);
+      ctx.lineTo(sx+Math.cos(a)*88,sy+Math.sin(a)*88);ctx.stroke();}
+  }
+  if(cloud){
+    ctx.strokeStyle=CYAN;ctx.fillStyle="rgba(0,240,255,.13)";
+    ctx.beginPath();
+    ctx.arc(cx-58,cy+28,46,Math.PI*.5,Math.PI*1.5);
+    ctx.arc(cx-6,cy-8,58,Math.PI,Math.PI*1.95);
+    ctx.arc(cx+56,cy+24,44,Math.PI*1.45,Math.PI*.5);
+    ctx.closePath();ctx.fill();ctx.stroke();
+  }
+  if(rain){
+    ctx.strokeStyle=CYAN;ctx.lineWidth=9;
+    [-56,0,56].forEach(dx=>{ctx.beginPath();
+      ctx.moveTo(cx+dx,cy+92);ctx.lineTo(cx+dx-16,cy+128);ctx.stroke();});
+    if(/thunder/.test(c)){ctx.fillStyle=ORANGE;ctx.beginPath();
+      ctx.moveTo(cx+8,cy+70);ctx.lineTo(cx-22,cy+128);ctx.lineTo(cx+2,cy+128);
+      ctx.lineTo(cx-12,cy+168);ctx.lineTo(cx+34,cy+104);ctx.lineTo(cx+10,cy+104);
+      ctx.closePath();ctx.fill();}
+  }
+  ctx.restore();
+}
+function statBox(x,y,w,label,value,sub,accent){
+  rr(x,y,w,150,16);ctx.fillStyle="rgba(13,26,48,.88)";ctx.fill();
+  ctx.strokeStyle="rgba(0,240,255,.30)";ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle=accent||CYAN;ctx.fillRect(x,y,6,150);
+  ctx.textAlign="left";ctx.fillStyle=MUT;ctx.font=font(700,27,"Orbitron,system-ui,sans-serif");
+  ctx.fillText(label,x+26,y+44);
+  fit(value,700,58,w-44);ctx.fillStyle=INK;ctx.fillText(value,x+24,y+104);
+  if(sub){ctx.font=font(600,30);ctx.fillStyle=MUT;ctx.fillText(sub,x+26,y+138);}
+}
+function draw(){
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,"#071222");g.addColorStop(.55,"#050911");g.addColorStop(1,"#081a2c");
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  /* grid */
+  ctx.strokeStyle="rgba(0,240,255,.055)";ctx.lineWidth=1;
+  for(let x=0;x<=W;x+=60){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<=H;y+=60){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+  /* waves at foot */
+  ctx.lineWidth=5;
+  [[1332,"rgba(0,240,255,.35)"],[1346,"rgba(0,240,255,.18)"]].forEach(([y,col])=>{
+    ctx.strokeStyle=col;ctx.beginPath();
+    for(let x=0;x<=W;x+=8){const yy=y+Math.sin(x/90)*9;x===0?ctx.moveTo(x,yy):ctx.lineTo(x,yy);}
+    ctx.stroke();});
+  /* corner brackets */
+  ctx.strokeStyle=CYAN;ctx.lineWidth=5;
+  [[34,34,1,1],[W-34,34,-1,1],[34,H-34,1,-1],[W-34,H-34,-1,-1]].forEach(([x,y,sx,sy])=>{
+    ctx.beginPath();ctx.moveTo(x+52*sx,y);ctx.lineTo(x,y);ctx.lineTo(x,y+52*sy);ctx.stroke();});
+
+  const L=72,R=W-72;
+  ctx.textAlign="left";
+  ctx.fillStyle=CYAN;ctx.font=font(800,34,"Orbitron,system-ui,sans-serif");
+  ctx.fillText("SiOV // TIDE + WEATHER",L,104);
+  /* source badge */
+  const src=(val("source")||"MANUAL").toUpperCase();
+  ctx.font=font(700,26,"Orbitron,system-ui,sans-serif");
+  const bw=ctx.measureText(src).width+40;
+  rr(R-bw,66,bw,48,24);ctx.strokeStyle=ORANGE;ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle=ORANGE;ctx.textAlign="center";ctx.fillText(src,R-bw/2,99);ctx.textAlign="left";
+
+  fit(val("location")||"KĀNEʻOHE BAY",800,64,R-L,"Orbitron,system-ui,sans-serif");
+  ctx.fillStyle=INK;ctx.fillText(val("location")||"KĀNEʻOHE BAY",L,182);
+  fit(dateLabel(val("date")),700,40,R-L,"Orbitron,system-ui,sans-serif");
+  ctx.fillStyle=ORANGE;ctx.fillText(dateLabel(val("date")),L,238);
+  ctx.fillStyle="rgba(0,240,255,.5)";ctx.fillRect(L,262,R-L,3);
+
+  /* temp + icon */
+  const temp=num("temp");
+  ctx.fillStyle=INK;ctx.font=font(800,190,"Orbitron,system-ui,sans-serif");
+  ctx.fillText(temp===null?"—°":Math.round(temp)+"°",L-6,452);
+  const tw=ctx.measureText(temp===null?"—°":Math.round(temp)+"°").width;
+  ctx.fillStyle=CYAN;ctx.font=font(800,64,"Orbitron,system-ui,sans-serif");
+  ctx.fillText("F",L+tw+4,452);
+  drawIcon(val("condition"),R-150,382);
+  fit(val("condition")||"—",700,54,560);
+  ctx.fillStyle=INK;ctx.fillText(val("condition")||"—",L,522);
+  const feels=num("feels"),hi=num("hi"),lo=num("lo");
+  ctx.font=font(600,38);ctx.fillStyle=MUT;
+  const bits=[];
+  if(feels!==null)bits.push("Feels "+Math.round(feels)+"°");
+  if(hi!==null&&lo!==null)bits.push("H "+Math.round(hi)+"° / L "+Math.round(lo)+"°");
+  ctx.fillText(bits.join("   ·   "),L,572);
+
+  /* stat boxes */
+  const deg=windDeg(),wind=num("wind"),gust=num("gust");
+  const bw2=(R-L-24)/2;
+  statBox(L,606,bw2,"WIND",fmt(wind," mph"),
+    (val("windDir")?("from "+val("windDir").toUpperCase()):"")+(gust!==null?"  ·  gust "+Math.round(gust):""));
+  /* wind arrow inside wind box */
+  if(deg!==null){
+    const ax=L+bw2-58,ay=606+72,a=(deg+180-90)*Math.PI/180;
+    ctx.save();ctx.strokeStyle=ORANGE;ctx.fillStyle=ORANGE;ctx.lineWidth=7;ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(ax-Math.cos(a)*30,ay-Math.sin(a)*30);
+    ctx.lineTo(ax+Math.cos(a)*30,ay+Math.sin(a)*30);ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ax+Math.cos(a)*44,ay+Math.sin(a)*44);
+    ctx.lineTo(ax+Math.cos(a+2.6)*24,ay+Math.sin(a+2.6)*24);
+    ctx.lineTo(ax+Math.cos(a-2.6)*24,ay+Math.sin(a-2.6)*24);
+    ctx.closePath();ctx.fill();ctx.restore();
+  }
+  statBox(L+bw2+24,606,bw2,"RAIN / HUMIDITY",
+    fmt(num("rain"),"%")+" rain","humidity "+fmt(num("humidity"),"%"),ORANGE);
+  statBox(L,772,bw2,"SUNRISE",fmtTime(val("sunrise")),"first light");
+  statBox(L+bw2+24,772,bw2,"SUNSET",fmtTime(val("sunset")),"last light",ORANGE);
+
+  /* tides */
+  ctx.fillStyle=CYAN;ctx.font=font(800,36,"Orbitron,system-ui,sans-serif");
+  ctx.fillText("TIDES — MOKUOLOE 1612480",L,972);
+  ctx.fillStyle=MUT;ctx.font=font(600,30);ctx.textAlign="right";
+  ctx.fillText("ft · MLLW",R,972);ctx.textAlign="left";
+  const ts=tides(),gx=L,gy=996,gw=R-L,gh=144;
+  rr(gx,gy,gw,gh,16);ctx.fillStyle="rgba(13,26,48,.88)";ctx.fill();
+  ctx.strokeStyle="rgba(0,240,255,.30)";ctx.lineWidth=2;ctx.stroke();
+  if(ts.length){
+    const hs=ts.map(t=>t.height),mn=Math.min(...hs,0),mx=Math.max(...hs,1);
+    const px=m=>gx+36+(gw-72)*(m/1440);
+    const py=h=>gy+gh-34-((h-mn)/((mx-mn)||1))*(gh-72);
+    /* smooth curve through hilo points, extended flat to edges */
+    const pts=[{mins:0,height:ts[0].height},...ts,{mins:1440,height:ts[ts.length-1].height}];
+    ctx.beginPath();
+    for(let m=0;m<=1440;m+=10){
+      let i=0;while(i<pts.length-2&&pts[i+1].mins<m)i++;
+      const a=pts[i],b=pts[i+1],span=(b.mins-a.mins)||1,f=(m-a.mins)/span;
+      const h=a.height+(b.height-a.height)*(0.5-0.5*Math.cos(Math.PI*f));
+      const X=px(m),Y=py(h);m===0?ctx.moveTo(X,Y):ctx.lineTo(X,Y);
+    }
+    ctx.strokeStyle=CYAN;ctx.lineWidth=5;ctx.stroke();
+    ctx.lineTo(px(1440),gy+gh-8);ctx.lineTo(px(0),gy+gh-8);ctx.closePath();
+    ctx.fillStyle="rgba(0,240,255,.12)";ctx.fill();
+    ts.forEach(t=>{
+      const X=px(t.mins),Y=py(t.height),high=t.type==="H";
+      ctx.beginPath();ctx.arc(X,Y,11,0,7);
+      ctx.fillStyle=high?ORANGE:CYAN;ctx.fill();
+      ctx.strokeStyle="#050911";ctx.lineWidth=3;ctx.stroke();
+      ctx.textAlign="center";
+      ctx.font=font(800,30,"Orbitron,system-ui,sans-serif");
+      ctx.fillStyle=high?ORANGE:CYAN;
+      ctx.fillText(t.type,X,high?Y-24:Y+46);
+      ctx.textAlign="left";
+    });
+    /* tide chips under graph */
+    const cw=(R-L-(ts.length-1)*14)/ts.length;
+    ts.forEach((t,i)=>{
+      const x=L+i*(cw+14),high=t.type==="H";
+      rr(x,1158,cw,74,12);ctx.fillStyle="rgba(13,26,48,.9)";ctx.fill();
+      ctx.strokeStyle=high?"rgba(255,170,0,.55)":"rgba(0,240,255,.4)";ctx.lineWidth=2;ctx.stroke();
+      ctx.textAlign="center";
+      ctx.font=font(800,27,"Orbitron,system-ui,sans-serif");
+      ctx.fillStyle=high?ORANGE:CYAN;
+      ctx.fillText((high?"HIGH ":"LOW ")+fmtTime(t.time),x+cw/2,1192);
+      ctx.font=font(700,30);ctx.fillStyle=INK;
+      ctx.fillText(t.height.toFixed(1)+" ft",x+cw/2,1224);
+      ctx.textAlign="left";
+    });
+  }else{
+    ctx.textAlign="center";ctx.fillStyle=MUT;ctx.font=font(600,38);
+    ctx.fillText("No tide times yet — fetch live or enter them below.",W/2,gy+88);
+    ctx.textAlign="left";
+  }
+  const note=val("note");
+  if(note){fit(note,600,34,R-L);ctx.fillStyle=ORANGE;ctx.textAlign="center";
+    ctx.fillText(note,W/2,1278);ctx.textAlign="left";}
+  ctx.fillStyle=MUT;ctx.font=font(600,25);ctx.textAlign="center";
+  ctx.fillText("Open-Meteo · NOAA CO-OPS · predictions, not for navigation",W/2,note?1312:1288);
+  ctx.textAlign="left";
+}
+
+/* ================= live fetch ================= */
+const WMO={0:"Clear sky",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Fog",
+ 51:"Light drizzle",53:"Drizzle",55:"Drizzle",56:"Freezing drizzle",57:"Freezing drizzle",
+ 61:"Light rain",63:"Rain",65:"Heavy rain",66:"Freezing rain",67:"Freezing rain",
+ 71:"Light snow",73:"Snow",75:"Heavy snow",77:"Snow grains",80:"Light rain showers",
+ 81:"Rain showers",82:"Violent rain showers",85:"Snow showers",86:"Snow showers",
+ 95:"Thunderstorm",96:"Thunderstorm, hail",99:"Thunderstorm, hail"};
+async function fetchJSON(url,ms){
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),ms||12000);
+  try{
+    const r=await fetch(url,{signal:ctl.signal});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    return await r.json();
+  }finally{clearTimeout(timer);}
+}
+function setIf(id,v){if(v!==null&&v!==undefined&&Number.isFinite(+v))$(id).value=Math.round(+v*10)/10;}
+async function fetchWeather(date){
+  const u="https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LON+
+    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m"+
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant,wind_gusts_10m_max"+
+    "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=Pacific%2FHonolulu&forecast_days=16";
+  const d=await fetchJSON(u),i=(d.daily.time||[]).indexOf(date);
+  if(i<0)throw new Error("date outside 16-day forecast");
+  const dy=d.daily;
+  setIf("hi",dy.temperature_2m_max[i]);setIf("lo",dy.temperature_2m_min[i]);
+  setIf("rain",dy.precipitation_probability_max[i]);
+  if(dy.sunrise[i])$("sunrise").value=dy.sunrise[i].slice(11,16);
+  if(dy.sunset[i])$("sunset").value=dy.sunset[i].slice(11,16);
+  if(date===todayHST()&&d.current){
+    const c=d.current;
+    setIf("temp",c.temperature_2m);setIf("feels",c.apparent_temperature);
+    setIf("humidity",c.relative_humidity_2m);
+    setIf("wind",c.wind_speed_10m);setIf("gust",c.wind_gusts_10m);
+    if(Number.isFinite(c.wind_direction_10m))
+      $("windDir").value=compass(c.wind_direction_10m)+" "+Math.round(c.wind_direction_10m)+"°";
+    if(WMO[c.weather_code])$("condition").value=WMO[c.weather_code];
+  }else{
+    setIf("temp",dy.temperature_2m_max[i]);$("feels").value="";
+    setIf("wind",dy.wind_speed_10m_max[i]);setIf("gust",dy.wind_gusts_10m_max[i]);
+    if(Number.isFinite(dy.wind_direction_10m_dominant[i]))
+      $("windDir").value=compass(dy.wind_direction_10m_dominant[i])+" "+Math.round(dy.wind_direction_10m_dominant[i])+"°";
+    if(WMO[dy.weather_code[i]])$("condition").value=WMO[dy.weather_code[i]];
+  }
+}
+async function fetchTides(date){
+  const end=new Date(date+"T12:00:00Z");end.setUTCDate(end.getUTCDate()+1);
+  const ymd=s=>s.replace(/-/g,"");
+  const u="https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions"+
+    "&application=tide-weather-card&begin_date="+ymd(date)+"&end_date="+ymd(end.toISOString().slice(0,10))+
+    "&datum=MLLW&station="+STATION+"&time_zone=lst_ldt&units=english&interval=hilo&format=json";
+  const d=await fetchJSON(u,15000);
+  const rows=(d.predictions||[]).filter(p=>p.t&&p.t.startsWith(date));
+  if(!rows.length)throw new Error("no predictions returned");
+  for(let i=0;i<5;i++){
+    const p=rows[i];
+    $("tt"+i).value=p?(p.type==="H"?"H":"L"):(i%2?"L":"H");
+    $("tm"+i).value=p?p.t.slice(11,16):"";
+    $("th"+i).value=p?(Math.round(parseFloat(p.v)*10)/10):"";
+  }
+}
+function setStatus(html){$("status").innerHTML=html;}
+async function fetchLive(){
+  const date=val("date")||todayHST(),btn=$("fetchBtn");
+  btn.disabled=true;btn.textContent="FETCHING…";
+  setStatus("Fetching Open-Meteo weather + NOAA Mokuoloe tides for <b>"+date+"</b>…");
+  const [w,t]=await Promise.allSettled([fetchWeather(date),fetchTides(date)]);
+  edited=false;
+  const now=new Intl.DateTimeFormat("en-US",{timeZone:"Pacific/Honolulu",hour:"numeric",minute:"2-digit"}).format(new Date());
+  if(w.status==="fulfilled"&&t.status==="fulfilled"){
+    $("source").value="LIVE "+now+" HST";
+    setStatus("<b>Live.</b> Weather + tides updated "+now+" HST. Edit any field before exporting.");
+  }else if(w.status==="fulfilled"||t.status==="fulfilled"){
+    $("source").value="PARTIAL LIVE";
+    const bad=w.status!=="fulfilled"?"weather":"tides";
+    setStatus("<span class='warn'>Partial:</span> "+bad+" feed unavailable ("+
+      String((w.status!=="fulfilled"?w:t).reason&&((w.status!=="fulfilled"?w:t).reason.message||(w.status!=="fulfilled"?w:t).reason))+
+      "). The other feed updated; "+bad+" fields keep their manual values — check them before sharing.");
+  }else{
+    $("source").value="MANUAL / OFFLINE";
+    setStatus("<span class='err'>Offline / feeds unavailable.</span> Nothing was overwritten — "+
+      "the card uses the manual values below. Edit them, or tap FETCH LIVE to retry.");
+  }
+  btn.disabled=false;btn.textContent="⟳ FETCH LIVE";
+  draw();
+}
+
+/* ================= export ================= */
+function fileName(){return "tide-weather-"+(val("date")||todayHST())+".png";}
+function pngBlob(){return new Promise(res=>cv.toBlob(res,"image/png"));}
+$("pngBtn").addEventListener("click",async()=>{
+  draw();const b=await pngBlob();if(!b)return;
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(b);a.download=fileName();a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  setStatus("<b>PNG saved</b> ("+fileName()+", 1080 × 1350).");
+});
+$("shareBtn").addEventListener("click",async()=>{
+  draw();const b=await pngBlob();if(!b)return;
+  const file=new File([b],fileName(),{type:"image/png"});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file],title:"Tide + Weather — Kāneʻohe Bay / Kualoa"});
+      setStatus("<b>Shared.</b>");return;}
+    catch(e){if(e&&e.name==="AbortError")return;}
+  }
+  $("pngBtn").click();
+  setStatus("Share sheet unavailable here — <b>PNG downloaded</b> instead.");
+});
+$("fetchBtn").addEventListener("click",fetchLive);
+$("date").addEventListener("change",()=>{draw();fetchLive();});
+document.querySelectorAll("input,select").forEach(el=>{
+  el.addEventListener("input",()=>{
+    if(el.id!=="source"&&!edited){edited=true;
+      if(/LIVE/.test(val("source")))$("source").value=val("source")+" · EDITED";}
+    draw();
+  });
+});
+draw();
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(draw);
+fetchLive();
+window.__twc={draw,fetchLive,tides,version:"1.0.0"};
+</script>
+</body>
+</html>
